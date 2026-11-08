@@ -85,6 +85,7 @@ async function logout() {
 | Initialize page
 |--------------------------------------------------------------------------
 */
+
 document.addEventListener('DOMContentLoaded', async () => {
     const loginForm = $('loginForm');
 
@@ -184,6 +185,10 @@ async function initializePage() {
         await loadDashboard();
     }
 
+    if ($('hrQrScannerPage')) {
+        await initHrQrScanner();
+    }
+
     if ($('employeeTableBody')) {
         await initEmployees();
     }
@@ -202,6 +207,7 @@ async function initializePage() {
 | Dashboard
 |--------------------------------------------------------------------------
 */
+
 async function loadDashboard() {
     const data = await api('dashboard.php');
 
@@ -222,26 +228,158 @@ async function loadDashboard() {
         }
 
     } else {
-        await loadMyAttendance();
+        // Start QR generation independently of attendance history.
+        initializeEmployeeQr();
 
-        const timeInButton = $('timeInBtn');
-        const timeOutButton = $('timeOutBtn');
-
-        if (timeInButton) {
-            timeInButton.addEventListener(
-                'click',
-                () => attendanceAction('time_in')
-            );
-        }
-
-        if (timeOutButton) {
-            timeOutButton.addEventListener(
-                'click',
-                () => attendanceAction('time_out')
+        // Attendance history should not prevent QR generation.
+        try {
+            await loadMyAttendance();
+        } catch (error) {
+            showMessage(
+                'globalMessage',
+                'Unable to load attendance history: ' + error.message,
+                true
             );
         }
     }
 }
+
+/*
+|--------------------------------------------------------------------------
+| Employee QR Code
+|--------------------------------------------------------------------------
+*/
+
+let qrRefreshTimer = null;
+let qrCountdownTimer = null;
+let qrSecondsRemaining = 60;
+let qrRequestInProgress = false;
+
+function initializeEmployeeQr() {
+    const qrContainer = $('employeeQrCode');
+
+    // Do nothing if this page has no employee QR panel.
+    if (!qrContainer) return;
+
+    if (typeof QRCode === 'undefined') {
+        showMessage(
+            'qrStatus',
+            'QR library could not be loaded. Check your internet connection.',
+            true
+        );
+        return;
+    }
+
+    generateEmployeeQr();
+
+    // Update the visible countdown once per second.
+    if (qrCountdownTimer) {
+        clearInterval(qrCountdownTimer);
+    }
+
+    qrCountdownTimer = setInterval(() => {
+        if (qrSecondsRemaining > 0) {
+            qrSecondsRemaining--;
+        }
+
+        const countdown = $('qrCountdown');
+
+        if (countdown) {
+            countdown.textContent = String(qrSecondsRemaining);
+        }
+    }, 1000);
+
+    // Refresh the token before its 60-second expiration.
+    if (qrRefreshTimer) {
+        clearInterval(qrRefreshTimer);
+    }
+
+    qrRefreshTimer = setInterval(() => {
+        generateEmployeeQr();
+    }, 55000);
+}
+
+async function generateEmployeeQr() {
+    if (qrRequestInProgress) return;
+
+    const qrContainer = $('employeeQrCode');
+    const status = $('qrStatus');
+
+    if (!qrContainer) return;
+
+    qrRequestInProgress = true;
+
+    if (status) {
+        status.textContent = 'Generating a new QR code...';
+        status.style.color = '#475569';
+    }
+
+    try {
+        const result = await api('employee_qr.php', {
+            method: 'POST',
+            body: JSON.stringify({})
+        });
+
+        if (!result.token) {
+            throw new Error('The server did not return a QR token.');
+        }
+
+        // Remove the previous QR code.
+        qrContainer.innerHTML = '';
+
+        // Render the new QR code.
+        new QRCode(qrContainer, {
+            text: result.token,
+            width: 220,
+            height: 220,
+            colorDark: '#111827',
+            colorLight: '#ffffff',
+            correctLevel: QRCode.CorrectLevel.H
+        });
+
+        qrSecondsRemaining = Number(result.expires_in) || 60;
+
+        const countdown = $('qrCountdown');
+
+        if (countdown) {
+            countdown.textContent = String(qrSecondsRemaining);
+        }
+
+        if (status) {
+            status.textContent = 'QR code ready. Present it to HR.';
+            status.style.color = '#166534';
+        }
+
+    } catch (error) {
+        qrContainer.innerHTML = `
+            <p style="color: #b91c1c; padding: 30px;">
+                QR code unavailable.
+            </p>
+        `;
+
+        if (status) {
+            status.textContent = error.message;
+            status.style.color = '#b91c1c';
+        }
+
+        qrSecondsRemaining = 0;
+
+        const countdown = $('qrCountdown');
+
+        if (countdown) {
+            countdown.textContent = '0';
+        }
+
+    } finally {
+        qrRequestInProgress = false;
+    }
+}
+
+/*
+|--------------------------------------------------------------------------
+| Attendance
+|--------------------------------------------------------------------------
+*/
 
 async function attendanceAction(action) {
     try {
@@ -287,6 +425,7 @@ async function loadMyAttendance() {
 | Employee management - HR only
 |--------------------------------------------------------------------------
 */
+
 let employeesCache = [];
 
 async function initEmployees() {
@@ -321,7 +460,9 @@ async function initEmployees() {
 async function fetchEmployees() {
     try {
         const data = await api('employees.php');
+
         employeesCache = data.employees || [];
+
         renderEmployees();
 
     } catch (error) {
@@ -432,6 +573,7 @@ function editEmployee(id) {
     $('employeePassword').required = false;
 
     $('employeeFormTitle').textContent = 'Edit Employee';
+
     openEmployeeForm(true);
 }
 
@@ -458,7 +600,9 @@ async function saveEmployee(event) {
         });
 
         showMessage('employeeMessage', result.message);
+
         openEmployeeForm(false);
+
         await fetchEmployees();
 
     } catch (error) {
@@ -471,6 +615,7 @@ async function saveEmployee(event) {
 | Attendance records - HR only
 |--------------------------------------------------------------------------
 */
+
 async function loadAttendance() {
     if (currentUser.role !== 'HR') {
         location.href = basePath() + 'dashboard.php';
@@ -539,6 +684,7 @@ async function loadAttendance() {
 | Correction requests
 |--------------------------------------------------------------------------
 */
+
 async function initCorrections() {
     const isHR = currentUser.role === 'HR';
 
@@ -618,6 +764,7 @@ async function submitCorrection(event) {
         });
 
         showMessage('correctionMessage', result.message);
+
         $('correctionForm').reset();
 
         await loadCorrections();
@@ -748,9 +895,251 @@ async function reviewCorrection(requestId, decision) {
         });
 
         showMessage('correctionMessage', result.message);
+
         await loadCorrections();
 
     } catch (error) {
         showMessage('correctionMessage', error.message, true);
     }
+}
+
+/*
+|--------------------------------------------------------------------------
+| HR QR Attendance Scanner
+|--------------------------------------------------------------------------
+*/
+
+let hrQrScanner = null;
+let hrQrScanLocked = false;
+let hrScannedToken = '';
+let hrNextAction = '';
+
+async function initHrQrScanner() {
+    if (!currentUser || normalizeRole(currentUser.role) !== 'HR') {
+        location.href = basePath() + 'dashboard.php';
+        return;
+    }
+
+    const startButton = $('startQrScanner');
+    const scanAnotherButton = $('scanAnotherQr');
+    const timeInButton = $('recordTimeIn');
+    const timeOutButton = $('recordTimeOut');
+
+    if (!startButton || !scanAnotherButton || !timeInButton || !timeOutButton) {
+        console.error('HR QR scanner page is missing one or more required controls.');
+        return;
+    }
+
+    startButton.addEventListener('click', startHrQrCamera);
+
+    scanAnotherButton.addEventListener('click', async () => {
+        hideHrEmployeePreview();
+        await startHrQrCamera();
+    });
+
+    timeInButton.addEventListener('click', () => {
+        submitHrAttendance('TIME_IN');
+    });
+
+    timeOutButton.addEventListener('click', () => {
+        submitHrAttendance('TIME_OUT');
+    });
+
+    if (typeof Html5Qrcode === 'undefined') {
+        showMessage(
+            'scannerMessage',
+            'QR scanner library failed to load. Check your internet connection.',
+            true
+        );
+        startButton.disabled = true;
+    }
+}
+
+async function startHrQrCamera() {
+    if (typeof Html5Qrcode === 'undefined') {
+        showMessage(
+            'scannerMessage',
+            'QR scanner library is unavailable.',
+            true
+        );
+        return;
+    }
+
+    const startButton = $('startQrScanner');
+    if (!startButton) return;
+
+    hrQrScanLocked = false;
+    hrScannedToken = '';
+    hrNextAction = '';
+
+    startButton.disabled = true;
+    startButton.textContent = 'Starting camera...';
+
+    try {
+        if (!hrQrScanner) {
+            hrQrScanner = new Html5Qrcode('qrReader');
+        }
+
+        await hrQrScanner.start(
+            { facingMode: 'environment' },
+            {
+                fps: 10,
+                qrbox: { width: 240, height: 240 },
+                aspectRatio: 1.0
+            },
+            decodedText => handleHrQrDecoded(decodedText),
+            () => {}
+        );
+
+        showMessage(
+            'scannerMessage',
+            'Camera active. Point it at an employee QR code.'
+        );
+    } catch (error) {
+        showMessage(
+            'scannerMessage',
+            'Could not start camera: ' + error.message +
+            '. Allow camera access and use localhost or HTTPS.',
+            true
+        );
+    } finally {
+        startButton.disabled = false;
+        startButton.textContent = 'Start Camera';
+    }
+}
+
+async function stopHrQrCamera() {
+    if (hrQrScanner && hrQrScanner.isScanning) {
+        try {
+            await hrQrScanner.stop();
+        } catch (error) {
+            console.warn('Could not stop QR camera:', error);
+        }
+    }
+}
+
+async function handleHrQrDecoded(decodedText) {
+    if (hrQrScanLocked) return;
+
+    hrQrScanLocked = true;
+    hrScannedToken = String(decodedText || '').trim();
+
+    await stopHrQrCamera();
+
+    showMessage(
+        'scannerMessage',
+        'QR detected. Verifying employee...'
+    );
+
+    try {
+        const result = await api('hr_scan_employee_qr.php', {
+            method: 'POST',
+            body: JSON.stringify({
+                token: hrScannedToken,
+                action: 'PREVIEW'
+            })
+        });
+
+        $('scannedEmployeeName').textContent =
+            result.employee.name;
+
+        $('scannedEmployeeId').textContent =
+            result.employee.employee_id;
+
+        $('scannedEmployeeDepartment').textContent =
+            result.employee.department || 'Not specified';
+
+        $('scannedAttendanceState').textContent =
+            result.attendance_state;
+
+        hrNextAction = result.next_action;
+
+        $('recordTimeIn').hidden = hrNextAction !== 'TIME_IN';
+        $('recordTimeOut').hidden = hrNextAction !== 'TIME_OUT';
+
+        $('employeePreview').hidden = false;
+
+        if (hrNextAction === 'COMPLETED') {
+            showMessage(
+                'scannerMessage',
+                'Attendance is already complete for today. Scan another employee.',
+                true
+            );
+        } else {
+            showMessage(
+                'scannerMessage',
+                'Employee verified. Confirm the attendance action below.'
+            );
+        }
+    } catch (error) {
+        showMessage('scannerMessage', error.message, true);
+
+        $('employeePreview').hidden = false;
+        $('scannedEmployeeName').textContent = 'QR verification failed';
+        $('scannedEmployeeId').textContent = '—';
+        $('scannedEmployeeDepartment').textContent = '—';
+        $('scannedAttendanceState').textContent = '—';
+
+        $('recordTimeIn').hidden = true;
+        $('recordTimeOut').hidden = true;
+
+        hrNextAction = '';
+    }
+}
+
+async function submitHrAttendance(action) {
+    if (!hrScannedToken || action !== hrNextAction) return;
+
+    $('recordTimeIn').disabled = true;
+    $('recordTimeOut').disabled = true;
+
+    showMessage('scannerMessage', 'Recording attendance...');
+
+    try {
+        const result = await api('hr_scan_employee_qr.php', {
+            method: 'POST',
+            body: JSON.stringify({
+                token: hrScannedToken,
+                action
+            })
+        });
+
+        showMessage('scannerMessage', result.message);
+
+        $('scannedAttendanceState').textContent =
+            action === 'TIME_IN'
+                ? 'Time In recorded'
+                : 'Time In and Time Out recorded';
+
+        $('recordTimeIn').hidden = true;
+        $('recordTimeOut').hidden = true;
+
+        hrNextAction = '';
+        hrScannedToken = '';
+    } catch (error) {
+        showMessage('scannerMessage', error.message, true);
+
+        $('recordTimeIn').hidden = true;
+        $('recordTimeOut').hidden = true;
+
+        hrNextAction = '';
+        hrScannedToken = '';
+    } finally {
+        $('recordTimeIn').disabled = false;
+        $('recordTimeOut').disabled = false;
+    }
+}
+
+function hideHrEmployeePreview() {
+    $('employeePreview').hidden = true;
+
+    $('recordTimeIn').hidden = true;
+    $('recordTimeOut').hidden = true;
+
+    $('recordTimeIn').disabled = false;
+    $('recordTimeOut').disabled = false;
+
+    hrScannedToken = '';
+    hrNextAction = '';
+    hrQrScanLocked = false;
 }
