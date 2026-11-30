@@ -1,14 +1,19 @@
 <?php
 declare(strict_types=1);
 
-$host = 'localhost';
-$dbname = 'employee_attendance';
-$dbUser = 'root';
-$dbPassword = ''; // Set this if your local MySQL root account has a password.
+// Use Railway environment variables when deployed.
+// Fall back to local XAMPP settings during development.
+$host = getenv('MYSQLHOST') ?: 'localhost';
+$port = getenv('MYSQLPORT') ?: '3306';
+$dbname = getenv('MYSQLDATABASE') ?: 'employee_attendance';
+$dbUser = getenv('MYSQLUSER') ?: 'root';
+$dbPassword = getenv('MYSQLPASSWORD') !== false
+    ? getenv('MYSQLPASSWORD')
+    : '';
 
 try {
     $pdo = new PDO(
-        "mysql:host={$host};dbname={$dbname};charset=utf8mb4",
+        "mysql:host={$host};port={$port};dbname={$dbname};charset=utf8mb4",
         $dbUser,
         $dbPassword,
         [
@@ -20,5 +25,5 @@ try {
 } catch (PDOException $e) {
     error_log('Database connection failed: ' . $e->getMessage());
     http_response_code(500);
-    exit('Database connection failed. Check backend/config.php and MySQL.');
+    exit('Database connection failed. Please contact the administrator.');
 }
