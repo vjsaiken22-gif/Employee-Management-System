@@ -5,7 +5,7 @@ declare(strict_types=1);
 // Fall back to local XAMPP settings during development.
 $host = getenv('MYSQLHOST') ?: 'localhost';
 $port = getenv('MYSQLPORT') ?: '3306';
-$dbname = getenv('MYSQLDATABASE') ?: 'employee_attendance';
+$dbname = getenv('MYSQL_DATABASE') ?: (getenv('MYSQLDATABASE') ?: 'employee_attendance');
 $dbUser = getenv('MYSQLUSER') ?: 'root';
 $dbPassword = getenv('MYSQLPASSWORD') !== false
     ? getenv('MYSQLPASSWORD')
