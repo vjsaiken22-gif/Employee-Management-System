@@ -22,6 +22,7 @@ if (empty($_SESSION['user_id'])) {
         <h2>Employee Management System</h2>
         <p>Attendance Correction Requests</p>
     </div>
+
     <button id="logoutBtn" class="logout-btn" type="button">
         Log Out
     </button>
@@ -44,9 +45,11 @@ if (empty($_SESSION['user_id'])) {
     <section id="correctionFormPanel" class="form-panel">
         <h2>Submit a Request</h2>
 
-        <form id="correctionForm">
+        <form id="correctionForm" novalidate>
 
-            <label for="correctionDate">Attendance Date</label>
+            <label for="correctionDate">
+                Attendance Date *
+            </label>
             <input
                 type="date"
                 id="correctionDate"
@@ -54,22 +57,26 @@ if (empty($_SESSION['user_id'])) {
             >
 
             <label for="requestedTimeIn">
-                Requested Time In (optional)
+                Requested Time In *
             </label>
             <input
                 type="time"
                 id="requestedTimeIn"
+                required
             >
 
             <label for="requestedTimeOut">
-                Requested Time Out (optional)
+                Requested Time Out *
             </label>
             <input
                 type="time"
                 id="requestedTimeOut"
+                required
             >
 
-            <label for="correctionReason">Reason</label>
+            <label for="correctionReason">
+                Reason *
+            </label>
             <textarea
                 id="correctionReason"
                 rows="3"

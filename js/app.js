@@ -190,7 +190,7 @@ async function initializePage() {
         await loadDashboard();
     }
 
-    // ADD THIS
+    // Attendance verification reviews.
     if ($('verificationRequestsBody')) {
         initAttendanceVerificationReviews();
     }
@@ -887,6 +887,26 @@ async function initCorrections() {
         }
     }
 
+    // Required correction request fields.
+    const correctionFields = [
+        $('correctionDate'),
+        $('requestedTimeIn'),
+        $('requestedTimeOut'),
+        $('correctionReason')
+    ].filter(Boolean);
+
+    // Remove the red border when an employee fills in a field.
+    correctionFields.forEach(field => {
+        const clearFieldError = () => {
+            if (field.value.trim() !== '') {
+                field.classList.remove('field-invalid');
+            }
+        };
+
+        field.addEventListener('input', clearFieldError);
+        field.addEventListener('change', clearFieldError);
+    });
+
     $('correctionForm')?.addEventListener(
         'submit',
         submitCorrection
@@ -904,6 +924,42 @@ async function submitCorrection(event) {
             'Only employees can submit correction requests.',
             true
         );
+        return;
+    }
+
+    const fields = [
+        $('correctionDate'),
+        $('requestedTimeIn'),
+        $('requestedTimeOut'),
+        $('correctionReason')
+    ];
+
+    // Clear previous validation highlights.
+    fields.forEach(field => {
+        field.classList.remove('field-invalid');
+    });
+
+    // Find every empty field.
+    const emptyFields = fields.filter(field => {
+        return field.value.trim() === '';
+    });
+
+    // Prevent submission and highlight all empty fields.
+    if (emptyFields.length > 0) {
+
+        emptyFields.forEach(field => {
+            field.classList.add('field-invalid');
+        });
+
+        showMessage(
+            'correctionMessage',
+            'Please complete all required fields before submitting.',
+            true
+        );
+
+        // Move the cursor to the first missing field.
+        emptyFields[0].focus();
+
         return;
     }
 
@@ -927,6 +983,11 @@ async function submitCorrection(event) {
         showMessage('correctionMessage', result.message);
 
         $('correctionForm').reset();
+
+        // Remove validation borders after successful submission.
+        fields.forEach(field => {
+            field.classList.remove('field-invalid');
+        });
 
         await loadCorrections();
 

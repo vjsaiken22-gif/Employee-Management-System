@@ -23,3 +23,25 @@ table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:13px 15p
 .dashboard-nav{display:flex;flex-wrap:wrap;gap:12px;margin:20px 0}.dashboard-nav a{display:inline-block;padding:11px 15px;border-radius:7px;background:#fff;color:#1d4ed8;border:1px solid #cbd5e1;text-decoration:none;font-weight:bold}.dashboard-nav a:hover{background:#dbeafe}
 [hidden]{display:none!important}
 @media(max-width:650px){.stats-grid{grid-template-columns:1fr}.topbar{padding:16px 20px}.topbar h2{font-size:17px}.dashboard-container{margin-top:25px;padding:0 15px}.form-panel{padding:17px}.login-container{padding:25px}}
+
+/* =========================================
+   CORRECTION REQUEST FORM VALIDATION
+========================================= */
+
+.field-invalid {
+    border: 2px solid #dc2626 !important;
+    background-color: #fff1f2 !important;
+    outline: none !important;
+}
+
+.field-invalid:focus {
+    border-color: #dc2626 !important;
+    box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.15);
+}
+
+#correctionMessage {
+    font-size: 14px;
+    margin-top: 12px;
+    min-height: 1em;
+    line-height: 1.5;
+}

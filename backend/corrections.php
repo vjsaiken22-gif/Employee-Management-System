@@ -144,37 +144,50 @@ if ($action === 'submit') {
 
     $parsedDate = DateTime::createFromFormat('!Y-m-d', $date);
 
+    /*
+    |--------------------------------------------------------------------------
+    | VALIDATE ALL REQUIRED FIELDS
+    |--------------------------------------------------------------------------
+    */
+
     if (
         !$parsedDate ||
         $parsedDate->format('Y-m-d') !== $date ||
-        $reason === ''
+        $reason === '' ||
+        $timeIn === '' ||
+        $timeOut === ''
     ) {
         json_response([
             'success' => false,
-            'message' => 'Enter a valid attendance date and reason.'
+            'message' => 'All fields are required. Please complete the correction request.'
         ], 400);
     }
 
-    if ($timeIn !== '' && !preg_match('/^\d{2}:\d{2}$/', $timeIn)) {
+    /*
+    |--------------------------------------------------------------------------
+    | VALIDATE TIME FORMATS
+    |--------------------------------------------------------------------------
+    */
+
+    if (!preg_match('/^\d{2}:\d{2}$/', $timeIn)) {
         json_response([
             'success' => false,
             'message' => 'Invalid requested time-in.'
         ], 400);
     }
 
-    if ($timeOut !== '' && !preg_match('/^\d{2}:\d{2}$/', $timeOut)) {
+    if (!preg_match('/^\d{2}:\d{2}$/', $timeOut)) {
         json_response([
             'success' => false,
             'message' => 'Invalid requested time-out.'
         ], 400);
     }
 
-    if ($timeIn === '' && $timeOut === '') {
-        json_response([
-            'success' => false,
-            'message' => 'Enter at least a requested time-in or time-out.'
-        ], 400);
-    }
+    /*
+    |--------------------------------------------------------------------------
+    | FIND EXISTING ATTENDANCE RECORD
+    |--------------------------------------------------------------------------
+    */
 
     $recordStmt = $pdo->prepare("
         SELECT record_id
@@ -186,13 +199,20 @@ if ($action === 'submit') {
     $recordStmt->execute([(int)$employeeId, $date]);
     $recordId = $recordStmt->fetchColumn();
 
-    $dateTimeIn = $timeIn !== ''
-        ? $date . ' ' . $timeIn . ':00'
-        : null;
+    /*
+    |--------------------------------------------------------------------------
+    | PREPARE REQUESTED DATE AND TIME VALUES
+    |--------------------------------------------------------------------------
+    */
 
-    $dateTimeOut = $timeOut !== ''
-        ? $date . ' ' . $timeOut . ':00'
-        : null;
+    $dateTimeIn = $date . ' ' . $timeIn . ':00';
+    $dateTimeOut = $date . ' ' . $timeOut . ':00';
+
+    /*
+    |--------------------------------------------------------------------------
+    | INSERT CORRECTION REQUEST
+    |--------------------------------------------------------------------------
+    */
 
     $stmt = $pdo->prepare("
         INSERT INTO correction_requests (
