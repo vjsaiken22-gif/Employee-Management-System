@@ -233,6 +233,16 @@ if ($action === 'submit') {
         $dateTimeOut
     ]);
 
+    $requestId = (int)$pdo->lastInsertId();
+
+    write_audit_log(
+        $pdo,
+        'CREATE',
+        'CORRECTION_REQUEST',
+        (string)$requestId,
+        'Employee submitted an attendance correction request for ' . $date . '.'
+    );
+
     json_response([
         'success' => true,
         'message' => 'Correction request submitted successfully.'
@@ -406,6 +416,14 @@ if ($action === 'review') {
         ]);
 
         $pdo->commit();
+
+        write_audit_log(
+            $pdo,
+            $decision === 'APPROVED' ? 'APPROVE' : 'REJECT',
+            'CORRECTION_REQUEST',
+            (string)$requestId,
+            'HR ' . strtolower($decision) . ' correction request.'
+        );
 
         json_response([
             'success' => true,

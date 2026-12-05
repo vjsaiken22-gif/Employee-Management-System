@@ -201,6 +201,14 @@ if ($action === 'create') {
 
         $pdo->commit();
 
+        write_audit_log(
+            $pdo,
+            'CREATE',
+            'EMPLOYEE',
+            (string)$employeeId,
+            'Created employee account: ' . $name . ' (' . $email . ').'
+        );
+
         json_response([
             'success' => true,
             'message' => 'Employee account created successfully.',
@@ -311,6 +319,15 @@ if ($action === 'update') {
         ]);
 
         $pdo->commit();
+
+        write_audit_log(
+            $pdo,
+            'UPDATE',
+            'EMPLOYEE',
+            (string)$employeeId,
+            'Updated employee account: ' . $name . ' (' . $email .
+                '). Employment/account status: ' . $status . '.'
+        );
 
         json_response([
             'success' => true,
