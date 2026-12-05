@@ -27,3 +27,23 @@ try {
     http_response_code(500);
     exit('Database connection failed. Please contact the administrator.');
 }
+
+/**
+ * Returns the 32-byte AES-256 key from APP_ENCRYPTION_KEY.
+ * The environment variable must contain base64-encoded key bytes.
+ */
+function app_encryption_key(): string {
+    $encoded = getenv('APP_ENCRYPTION_KEY');
+
+    if ($encoded === false || trim($encoded) === '') {
+        throw new RuntimeException('APP_ENCRYPTION_KEY is not configured.');
+    }
+
+    $key = base64_decode(trim($encoded), true);
+
+    if ($key === false || strlen($key) !== 32) {
+        throw new RuntimeException('APP_ENCRYPTION_KEY must be valid base64 encoding of exactly 32 bytes.');
+    }
+
+    return $key;
+}

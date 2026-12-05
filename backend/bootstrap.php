@@ -139,3 +139,72 @@ function write_audit_log(
         error_log('Audit logging failed: ' . $e->getMessage());
     }
 }
+
+
+/**
+ * Encrypts a string using AES-256-GCM.
+ * Stored format: enc:v1:base64(nonce || tag || ciphertext)
+ */
+function encrypt_sensitive_value(string $plaintext): string {
+    $key = app_encryption_key();
+    $nonce = random_bytes(12);
+    $tag = '';
+
+    $ciphertext = openssl_encrypt(
+        $plaintext,
+        'aes-256-gcm',
+        $key,
+        OPENSSL_RAW_DATA,
+        $nonce,
+        $tag,
+        'employee-attendance:gps:v1',
+        16
+    );
+
+    if ($ciphertext === false || strlen($tag) !== 16) {
+        throw new RuntimeException('Unable to encrypt sensitive location data.');
+    }
+
+    return 'enc:v1:' . base64_encode($nonce . $tag . $ciphertext);
+}
+
+/**
+ * Decrypts AES-256-GCM values. Values without our version prefix are
+ * returned unchanged to support records created before encryption rollout.
+ */
+function decrypt_sensitive_value(?string $storedValue): ?string {
+    if ($storedValue === null || $storedValue === '') {
+        return $storedValue;
+    }
+
+    if (!str_starts_with($storedValue, 'enc:v1:')) {
+        return $storedValue; // Legacy plaintext record.
+    }
+
+    $key = app_encryption_key();
+    $payload = base64_decode(substr($storedValue, 7), true);
+
+    if ($payload === false || strlen($payload) < 29) {
+        throw new RuntimeException('Stored encrypted location data is malformed.');
+    }
+
+    $nonce = substr($payload, 0, 12);
+    $tag = substr($payload, 12, 16);
+    $ciphertext = substr($payload, 28);
+
+    $plaintext = openssl_decrypt(
+        $ciphertext,
+        'aes-256-gcm',
+        $key,
+        OPENSSL_RAW_DATA,
+        $nonce,
+        $tag,
+        'employee-attendance:gps:v1'
+    );
+
+    if ($plaintext === false) {
+        throw new RuntimeException('Unable to decrypt stored location data. Check APP_ENCRYPTION_KEY.');
+    }
+
+    return $plaintext;
+}

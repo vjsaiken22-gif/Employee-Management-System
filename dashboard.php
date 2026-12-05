@@ -280,6 +280,21 @@ if ($isHR) {
     ");
 
     $verificationRequests = $verificationStmt->fetchAll(PDO::FETCH_ASSOC);
+
+    // Coordinates are encrypted at rest. Decrypt only for the HR dashboard.
+    foreach ($verificationRequests as &$verificationRequest) {
+        $verificationRequest['latitude'] = decrypt_sensitive_value(
+            $verificationRequest['latitude'] !== null
+                ? (string)$verificationRequest['latitude']
+                : null
+        );
+        $verificationRequest['longitude'] = decrypt_sensitive_value(
+            $verificationRequest['longitude'] !== null
+                ? (string)$verificationRequest['longitude']
+                : null
+        );
+    }
+    unset($verificationRequest);
 }
 
 $csrfToken = csrf_token();

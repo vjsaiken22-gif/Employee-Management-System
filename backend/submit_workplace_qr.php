@@ -207,8 +207,8 @@ try {
         $workplaceId,
         (int)$qr['qr_id'],
         $requestType,
-        $latitude,
-        $longitude,
+        encrypt_sensitive_value((string)$latitude),
+        encrypt_sensitive_value((string)$longitude),
         round($distance, 2),
         $withinRadius,
         round((float)$accuracy, 2)
