@@ -239,6 +239,15 @@ try {
 
     $pdo->commit();
 
+    write_audit_log(
+        $pdo,
+        'CREATE',
+        'ATTENDANCE_VERIFICATION',
+        (string)$requestId,
+        'Employee submitted ' . $requestType .
+            ' verification for workplace: ' . $employee['workplace_name'] . '.'
+    );
+
     json_response([
         'success' => true,
         'message' => 'Attendance verification submitted. Waiting for HR review.',

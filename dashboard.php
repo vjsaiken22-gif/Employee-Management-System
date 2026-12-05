@@ -183,6 +183,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isHR) {
 
             $pdo->commit();
 
+            write_audit_log(
+                $pdo,
+                $decision === 'APPROVED' ? 'APPROVE' : 'REJECT',
+                'ATTENDANCE_VERIFICATION',
+                (string)$requestId,
+                'HR ' . strtolower($decision) .
+                    ' attendance verification request for employee ID ' .
+                    (string)$verification['employee_id'] . '.'
+            );
+
             $dashboardMessage = $decision === 'APPROVED'
                 ? 'Attendance request approved. The attendance record has been updated.'
                 : 'Attendance request rejected.';
@@ -490,6 +500,10 @@ $csrfToken = csrf_token();
 
             <a href="pages/corrections.php">
                 Correction Requests
+            </a>
+
+            <a href="pages/audit_logs.php">
+                Audit Logs
             </a>
 
             <a href="#attendanceVerificationSection">

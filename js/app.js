@@ -206,6 +206,10 @@ async function initializePage() {
     if ($('correctionTableBody')) {
         await initCorrections();
     }
+
+    if ($('auditLogTableBody')) {
+        await initAuditLogs();
+    }
 }
 
 /*
@@ -1232,4 +1236,137 @@ function initAttendanceVerificationReviews() {
             }
         });
     });
+}
+
+/*
+|--------------------------------------------------------------------------
+| Audit Logs - HR only
+|--------------------------------------------------------------------------
+*/
+
+async function initAuditLogs() {
+    if (!currentUser || normalizeRole(currentUser.role) !== 'HR') {
+        location.href = basePath() + 'dashboard.php';
+        return;
+    }
+
+    $('refreshAuditLogs')?.addEventListener('click', loadAuditLogs);
+    $('auditSearch')?.addEventListener('input', loadAuditLogs);
+    $('auditActionFilter')?.addEventListener('change', loadAuditLogs);
+
+    await loadAuditLogs();
+}
+
+async function loadAuditLogs() {
+    const body = $('auditLogTableBody');
+
+    if (!body) return;
+
+    const search = $('auditSearch')?.value.trim() || '';
+    const action = $('auditActionFilter')?.value || '';
+
+    body.innerHTML = `
+        <tr>
+            <td colspan="8" class="empty-row">
+                Loading audit logs...
+            </td>
+        </tr>
+    `;
+
+    try {
+        const params = new URLSearchParams();
+
+        if (search) {
+            params.set('search', search);
+        }
+
+        if (action) {
+            params.set('action', action);
+        }
+
+        const query = params.toString();
+        const endpoint = 'audit_logs.php' + (query ? '?' + query : '');
+
+        const data = await api(endpoint);
+
+        const logs = data.logs || [];
+
+        $('auditLogCount').textContent = String(logs.length);
+
+        $('auditLatestActivity').textContent = logs.length
+            ? formatAuditDate(logs[0].created_at)
+            : '—';
+
+        if (!logs.length) {
+            body.innerHTML = `
+                <tr>
+                    <td colspan="8" class="empty-row">
+                        No audit records found.
+                    </td>
+                </tr>
+            `;
+            return;
+        }
+
+        body.innerHTML = logs.map(log => `
+            <tr>
+                <td>${esc(log.log_id)}</td>
+                <td>${esc(formatAuditDate(log.created_at))}</td>
+                <td>
+                    <strong>${esc(log.actor_name)}</strong>
+                    <small class="audit-email">
+                        ${esc(log.actor_email || '')}
+                    </small>
+                </td>
+                <td>
+                    <span class="audit-action ${auditActionClass(log.action)}">
+                        ${esc(log.action)}
+                    </span>
+                </td>
+                <td>${esc(log.entity_type || '—')}</td>
+                <td>${esc(log.entity_id || '—')}</td>
+                <td class="audit-description">
+                    ${esc(log.description || '—')}
+                </td>
+                <td>${esc(log.ip_address || '—')}</td>
+            </tr>
+        `).join('');
+
+    } catch (error) {
+        body.innerHTML = `
+            <tr>
+                <td colspan="8" class="empty-row">
+                    Unable to load audit logs.
+                </td>
+            </tr>
+        `;
+
+        showMessage('auditLogMessage', error.message, true);
+    }
+}
+
+function formatAuditDate(value) {
+    if (!value) return '—';
+
+    const date = new Date(String(value).replace(' ', 'T'));
+
+    if (Number.isNaN(date.getTime())) {
+        return String(value);
+    }
+
+    return date.toLocaleString();
+}
+
+function auditActionClass(action) {
+    const value = String(action || '').toUpperCase();
+
+    if (value === 'LOGIN' || value === 'CREATE' || value === 'APPROVE') {
+        return 'audit-positive';
+    }
+
+    if (value === 'DELETE' || value === 'REJECT' || value === 'SECURITY') {
+        return 'audit-warning';
+    }
+
+    return 'audit-neutral';
 }

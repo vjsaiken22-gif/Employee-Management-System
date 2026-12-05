@@ -66,3 +66,76 @@ function request_json_or_post(): array {
     }
     return $_POST;
 }
+
+function write_audit_log(
+    PDO $pdo,
+    string $action,
+    ?string $entityType = null,
+    ?string $entityId = null,
+    ?string $description = null,
+    ?array $actor = null
+): void {
+    try {
+        $actor = $actor ?? (
+            !empty($_SESSION['user_id'])
+                ? [
+                    'user_id' => (int)$_SESSION['user_id'],
+                    'name' => (string)($_SESSION['name'] ?? 'Unknown'),
+                    'email' => (string)($_SESSION['email'] ?? ''),
+                ]
+                : []
+        );
+
+        $userId = isset($actor['user_id'])
+            ? (int)$actor['user_id']
+            : null;
+
+        $actorName = trim((string)($actor['name'] ?? ''))
+            ?: 'Unknown User';
+
+        $actorEmail = trim((string)($actor['email'] ?? ''))
+            ?: null;
+
+        $ipAddress = substr(
+            (string)($_SERVER['REMOTE_ADDR'] ?? ''),
+            0,
+            45
+        );
+
+        $userAgent = substr(
+            (string)($_SERVER['HTTP_USER_AGENT'] ?? ''),
+            0,
+            255
+        );
+
+        $stmt = $pdo->prepare("
+            INSERT INTO audit_logs (
+                user_id,
+                actor_name,
+                actor_email,
+                action,
+                entity_type,
+                entity_id,
+                description,
+                ip_address,
+                user_agent
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ");
+
+        $stmt->execute([
+            $userId ?: null,
+            $actorName,
+            $actorEmail,
+            strtoupper($action),
+            $entityType,
+            $entityId,
+            $description,
+            $ipAddress ?: null,
+            $userAgent ?: null
+        ]);
+
+    } catch (Throwable $e) {
+        error_log('Audit logging failed: ' . $e->getMessage());
+    }
+}

@@ -45,3 +45,82 @@ table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:13px 15p
     min-height: 1em;
     line-height: 1.5;
 }
+
+/* =========================================
+   AUDIT LOG PAGE
+========================================= */
+
+.audit-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.audit-stats .stat-card h3 {
+    font-size: 21px;
+}
+
+.audit-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 220px;
+    gap: 12px;
+    align-items: center;
+}
+
+.audit-filters .search-input {
+    margin: 12px 0;
+}
+
+.audit-action-filter {
+    margin: 12px 0;
+}
+
+.audit-table {
+    min-width: 1050px;
+}
+
+.audit-email {
+    display: block;
+    margin-top: 4px;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+.audit-description {
+    white-space: normal;
+    min-width: 220px;
+    max-width: 350px;
+    line-height: 1.5;
+}
+
+.audit-action {
+    display: inline-block;
+    padding: 5px 9px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: bold;
+}
+
+.audit-positive {
+    color: #166534;
+    background: #dcfce7;
+}
+
+.audit-warning {
+    color: #991b1b;
+    background: #fee2e2;
+}
+
+.audit-neutral {
+    color: #334155;
+    background: #e2e8f0;
+}
+
+@media (max-width: 650px) {
+    .audit-stats {
+        grid-template-columns: 1fr;
+    }
+
+    .audit-filters {
+        grid-template-columns: 1fr;
+        gap: 0;
+    }
+}

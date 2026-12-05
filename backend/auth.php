@@ -36,6 +36,19 @@ $user = $stmt->fetch();
 
 if (!$user || !password_verify($password, $user['password_hash']) ||
     $user['account_status'] !== 'ACTIVE') {
+    write_audit_log(
+        $pdo,
+        'LOGIN_FAILED',
+        'USER',
+        $user ? (string)$user['user_id'] : null,
+        'Failed login attempt for email: ' . $email,
+        $user ? $user : [
+            'user_id' => null,
+            'name' => 'Unknown User',
+            'email' => $email
+        ]
+    );
+
     json_response(['success' => false, 'message' => 'Invalid email or password, or account inactive.'], 401);
 }
 
@@ -45,6 +58,14 @@ $_SESSION['name'] = $user['name'];
 $_SESSION['email'] = $user['email'];
 $_SESSION['role'] = $user['role'];
 $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+
+write_audit_log(
+    $pdo,
+    'LOGIN',
+    'USER',
+    (string)$user['user_id'],
+    'User logged in successfully.'
+);
 
 json_response([
     'success' => true,

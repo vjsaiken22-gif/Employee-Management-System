@@ -4,6 +4,15 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     json_response(['success' => false, 'message' => 'Method not allowed.'], 405);
 }
 require_csrf();
+
+write_audit_log(
+    $pdo,
+    'LOGOUT',
+    'USER',
+    (string)($_SESSION['user_id'] ?? ''),
+    'User logged out.'
+);
+
 $_SESSION = [];
 if (ini_get('session.use_cookies')) {
     $p = session_get_cookie_params();
