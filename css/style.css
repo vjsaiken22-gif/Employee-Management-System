@@ -124,3 +124,130 @@ table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:13px 15p
         gap: 0;
     }
 }
+
+/* =========================================
+   SECURITY ALERTS PAGE
+========================================= */
+
+.security-stats {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.security-stats .stat-card h3 {
+    font-size: 24px;
+}
+
+.security-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 190px 190px;
+    gap: 12px;
+    align-items: center;
+}
+
+.security-filters .search-input {
+    margin: 12px 0;
+}
+
+.security-filters select {
+    margin: 12px 0;
+}
+
+.security-alert-table {
+    min-width: 1250px;
+}
+
+.security-description {
+    white-space: normal;
+    min-width: 260px;
+    max-width: 380px;
+    line-height: 1.5;
+}
+
+.security-description p {
+    margin: 6px 0;
+    color: #475569;
+}
+
+.security-description small {
+    font-size: 11px;
+}
+
+.security-severity,
+.security-status {
+    display: inline-block;
+    padding: 5px 9px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: bold;
+    white-space: nowrap;
+}
+
+.severity-critical {
+    color: #991b1b;
+    background: #fee2e2;
+}
+
+.severity-high {
+    color: #9a3412;
+    background: #ffedd5;
+}
+
+.severity-medium {
+    color: #92400e;
+    background: #fef3c7;
+}
+
+.severity-low {
+    color: #166534;
+    background: #dcfce7;
+}
+
+.status-open {
+    color: #991b1b;
+    background: #fee2e2;
+}
+
+.status-acknowledged {
+    color: #92400e;
+    background: #fef3c7;
+}
+
+.status-resolved {
+    color: #166534;
+    background: #dcfce7;
+}
+
+.security-actions {
+    min-width: 150px;
+}
+
+.security-acknowledge-btn {
+    background: #475569;
+}
+
+.security-no-action {
+    color: #64748b;
+    font-size: 12px;
+}
+
+.security-actions button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+@media (max-width: 900px) {
+    .security-stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .security-filters {
+        grid-template-columns: 1fr;
+        gap: 0;
+    }
+}
+
+@media (max-width: 650px) {
+    .security-stats {
+        grid-template-columns: 1fr;
+    }
+}

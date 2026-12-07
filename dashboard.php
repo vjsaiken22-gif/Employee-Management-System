@@ -521,6 +521,10 @@ $csrfToken = csrf_token();
                 Audit Logs
             </a>
 
+            <a href="pages/security_alerts.php">
+                Security Alerts
+            </a>
+
             <a href="#attendanceVerificationSection">
                 Attendance Verifications (<?= $dashboardStats['pending_verifications'] ?>)
             </a>

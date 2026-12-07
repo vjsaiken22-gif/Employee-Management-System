@@ -140,6 +140,101 @@ function write_audit_log(
     }
 }
 
+/**
+ * Creates an HR-facing security alert.
+ * Duplicate alerts of the same type, IP, and account
+ * within 15 minutes are suppressed.
+ *
+ * Alert failures never interrupt authentication.
+ */
+function create_security_alert(
+    PDO $pdo,
+    string $alertType,
+    string $severity,
+    string $title,
+    string $description,
+    ?int $userId = null,
+    string $actorName = 'Unknown User',
+    ?string $actorEmail = null
+): bool {
+    try {
+        $allowedSeverities = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
+
+        if (!in_array($severity, $allowedSeverities, true)) {
+            $severity = 'MEDIUM';
+        }
+
+        $ipAddress = substr(
+            (string)($_SERVER['REMOTE_ADDR'] ?? ''),
+            0,
+            45
+        );
+
+        $userAgent = substr(
+            (string)($_SERVER['HTTP_USER_AGENT'] ?? ''),
+            0,
+            255
+        );
+
+        // Prevent duplicate alert generation.
+        $duplicate = $pdo->prepare("
+            SELECT alert_id
+            FROM security_alerts
+            WHERE alert_type = ?
+              AND (ip_address <=> ?)
+              AND (actor_email <=> ?)
+              AND created_at >= DATE_SUB(NOW(), INTERVAL 15 MINUTE)
+            LIMIT 1
+        ");
+
+        $duplicate->execute([
+            $alertType,
+            $ipAddress ?: null,
+            $actorEmail
+        ]);
+
+        if ($duplicate->fetchColumn()) {
+            return false;
+        }
+
+        $insert = $pdo->prepare("
+            INSERT INTO security_alerts (
+                user_id,
+                actor_name,
+                actor_email,
+                alert_type,
+                severity,
+                title,
+                description,
+                ip_address,
+                user_agent
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ");
+
+        $insert->execute([
+            $userId ?: null,
+            substr(
+                trim($actorName) !== '' ? trim($actorName) : 'Unknown User',
+                0,
+                150
+            ),
+            $actorEmail,
+            $alertType,
+            $severity,
+            substr($title, 0, 200),
+            $description,
+            $ipAddress ?: null,
+            $userAgent ?: null
+        ]);
+
+        return true;
+
+    } catch (Throwable $e) {
+        error_log('Security alert creation failed: ' . $e->getMessage());
+        return false;
+    }
+}
 
 /**
  * Encrypts a string using AES-256-GCM.
@@ -169,8 +264,9 @@ function encrypt_sensitive_value(string $plaintext): string {
 }
 
 /**
- * Decrypts AES-256-GCM values. Values without our version prefix are
- * returned unchanged to support records created before encryption rollout.
+ * Decrypts AES-256-GCM values.
+ * Values without our version prefix are returned unchanged
+ * to support records created before encryption rollout.
  */
 function decrypt_sensitive_value(?string $storedValue): ?string {
     if ($storedValue === null || $storedValue === '') {
@@ -178,7 +274,7 @@ function decrypt_sensitive_value(?string $storedValue): ?string {
     }
 
     if (!str_starts_with($storedValue, 'enc:v1:')) {
-        return $storedValue; // Legacy plaintext record.
+        return $storedValue;
     }
 
     $key = app_encryption_key();

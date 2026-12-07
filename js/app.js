@@ -210,6 +210,10 @@ async function initializePage() {
     if ($('auditLogTableBody')) {
         await initAuditLogs();
     }
+
+    if ($('securityAlertTableBody')) {
+        await initSecurityAlerts();
+    }
 }
 
 /*
@@ -1369,4 +1373,268 @@ function auditActionClass(action) {
     }
 
     return 'audit-neutral';
+}
+
+/*
+|--------------------------------------------------------------------------
+| HR Security Alerts
+|--------------------------------------------------------------------------
+*/
+
+async function initSecurityAlerts() {
+    if (!currentUser || normalizeRole(currentUser.role) !== 'HR') {
+        location.href = basePath() + 'dashboard.php';
+        return;
+    }
+
+    $('refreshSecurityAlerts')?.addEventListener(
+        'click',
+        loadSecurityAlerts
+    );
+
+    $('securityAlertSearch')?.addEventListener(
+        'input',
+        loadSecurityAlerts
+    );
+
+    $('securitySeverityFilter')?.addEventListener(
+        'change',
+        loadSecurityAlerts
+    );
+
+    $('securityStatusFilter')?.addEventListener(
+        'change',
+        loadSecurityAlerts
+    );
+
+    $('securityAlertTableBody')?.addEventListener(
+        'click',
+        handleSecurityAlertAction
+    );
+
+    await loadSecurityAlerts();
+}
+
+async function loadSecurityAlerts() {
+    const body = $('securityAlertTableBody');
+
+    if (!body) return;
+
+    const search = $('securityAlertSearch')?.value.trim() || '';
+    const severity = $('securitySeverityFilter')?.value || '';
+    const status = $('securityStatusFilter')?.value || '';
+
+    body.innerHTML = `
+        <tr>
+            <td colspan="8" class="empty-row">
+                Loading security alerts...
+            </td>
+        </tr>
+    `;
+
+    try {
+        const params = new URLSearchParams();
+
+        if (search) params.set('search', search);
+        if (severity) params.set('severity', severity);
+        if (status) params.set('status', status);
+
+        const query = params.toString();
+
+        const endpoint = 'security_alerts.php' +
+            (query ? '?' + query : '');
+
+        const data = await api(endpoint);
+
+        const summary = data.summary || {};
+
+        $('securityTotalAlerts').textContent =
+            String(summary.total ?? 0);
+
+        $('securityOpenAlerts').textContent =
+            String(summary.open ?? 0);
+
+        $('securityAcknowledgedAlerts').textContent =
+            String(summary.acknowledged ?? 0);
+
+        $('securityResolvedAlerts').textContent =
+            String(summary.resolved ?? 0);
+
+        $('securityHighPriorityAlerts').textContent =
+            String(summary.high_priority_open ?? 0);
+
+        const alerts = data.alerts || [];
+
+        if (!alerts.length) {
+            body.innerHTML = `
+                <tr>
+                    <td colspan="8" class="empty-row">
+                        No security alerts found.
+                    </td>
+                </tr>
+            `;
+
+            showMessage(
+                'securityAlertMessage',
+                'Security alerts loaded successfully.'
+            );
+
+            return;
+        }
+
+        body.innerHTML = alerts.map(alert => {
+            const currentStatus = String(alert.status || '').toUpperCase();
+
+            let actions = '';
+
+            if (currentStatus === 'OPEN') {
+                actions = `
+                    <button
+                        type="button"
+                        class="small-btn security-acknowledge-btn"
+                        data-alert-id="${esc(alert.alert_id)}"
+                        data-alert-status="ACKNOWLEDGED"
+                    >
+                        Acknowledge
+                    </button>
+
+                    <button
+                        type="button"
+                        class="small-btn approve-btn"
+                        data-alert-id="${esc(alert.alert_id)}"
+                        data-alert-status="RESOLVED"
+                    >
+                        Resolve
+                    </button>
+                `;
+            } else if (currentStatus === 'ACKNOWLEDGED') {
+                actions = `
+                    <button
+                        type="button"
+                        class="small-btn approve-btn"
+                        data-alert-id="${esc(alert.alert_id)}"
+                        data-alert-status="RESOLVED"
+                    >
+                        Resolve
+                    </button>
+                `;
+            } else {
+                actions = '<span class="security-no-action">No action needed</span>';
+            }
+
+            return `
+                <tr>
+                    <td>${esc(alert.alert_id)}</td>
+
+                    <td>
+                        ${esc(formatAuditDate(alert.created_at))}
+                    </td>
+
+                    <td>
+                        <strong>${esc(alert.actor_name)}</strong>
+                        <small class="audit-email">
+                            ${esc(alert.actor_email || 'No email recorded')}
+                        </small>
+                    </td>
+
+                    <td class="security-description">
+                        <strong>${esc(alert.title)}</strong>
+                        <p>${esc(alert.description)}</p>
+                        <small>${esc(alert.alert_type)}</small>
+                    </td>
+
+                    <td>
+                        <span class="security-severity severity-${esc(
+                            String(alert.severity || '').toLowerCase()
+                        )}">
+                            ${esc(alert.severity)}
+                        </span>
+                    </td>
+
+                    <td>${esc(alert.ip_address || '—')}</td>
+
+                    <td>
+                        <span class="security-status status-${esc(
+                            currentStatus.toLowerCase()
+                        )}">
+                            ${esc(currentStatus)}
+                        </span>
+                    </td>
+
+                    <td class="security-actions">
+                        ${actions}
+                    </td>
+                </tr>
+            `;
+        }).join('');
+
+        showMessage(
+            'securityAlertMessage',
+            `${alerts.length} security alert(s) loaded.`
+        );
+
+    } catch (error) {
+        body.innerHTML = `
+            <tr>
+                <td colspan="8" class="empty-row">
+                    Unable to load security alerts.
+                </td>
+            </tr>
+        `;
+
+        showMessage(
+            'securityAlertMessage',
+            error.message,
+            true
+        );
+    }
+}
+
+async function handleSecurityAlertAction(event) {
+    const button = event.target.closest('[data-alert-id]');
+
+    if (!button) return;
+
+    const alertId = Number(button.dataset.alertId);
+    const newStatus = button.dataset.alertStatus;
+
+    if (!alertId || !newStatus) return;
+
+    const actionText = newStatus === 'ACKNOWLEDGED'
+        ? 'acknowledge'
+        : 'resolve';
+
+    const confirmed = window.confirm(
+        `Are you sure you want to ${actionText} security alert #${alertId}?`
+    );
+
+    if (!confirmed) return;
+
+    button.disabled = true;
+
+    try {
+        const result = await api('security_alerts.php', {
+            method: 'POST',
+            body: JSON.stringify({
+                alert_id: alertId,
+                status: newStatus
+            })
+        });
+
+        showMessage(
+            'securityAlertMessage',
+            result.message
+        );
+
+        await loadSecurityAlerts();
+
+    } catch (error) {
+        showMessage(
+            'securityAlertMessage',
+            error.message,
+            true
+        );
+
+        button.disabled = false;
+    }
 }

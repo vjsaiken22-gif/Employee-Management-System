@@ -41,6 +41,7 @@ $stmt = $pdo->prepare(
      WHERE email = ?
      LIMIT 1'
 );
+
 $stmt->execute([$email]);
 $user = $stmt->fetch();
 
@@ -54,7 +55,40 @@ if (!$user) {
         ['user_id' => null, 'name' => 'Unknown User', 'email' => $email]
     );
 
-    json_response(['success' => false, 'message' => 'Invalid email or password.'], 401);
+    // Detect repeated attempts using unknown email addresses from one IP.
+    $unknownAttempts = $pdo->prepare("
+        SELECT COUNT(*)
+        FROM audit_logs
+        WHERE action = 'LOGIN_FAILED'
+          AND user_id IS NULL
+          AND ip_address = ?
+          AND created_at >= DATE_SUB(NOW(), INTERVAL 15 MINUTE)
+    ");
+
+    $unknownAttempts->execute([
+        substr((string)($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45)
+    ]);
+
+    $unknownCount = (int)$unknownAttempts->fetchColumn();
+
+    if ($unknownCount >= 5) {
+        create_security_alert(
+            $pdo,
+            'UNKNOWN_ACCOUNT_LOGIN_BURST',
+            'MEDIUM',
+            'Repeated login attempts against unknown accounts',
+            'At least ' . $unknownCount .
+                ' failed login attempts using unknown email addresses were recorded from this IP within 15 minutes.',
+            null,
+            'Unknown User',
+            null
+        );
+    }
+
+    json_response([
+        'success' => false,
+        'message' => 'Invalid email or password.'
+    ], 401);
 }
 
 if ($user['account_status'] !== 'ACTIVE') {
@@ -67,17 +101,22 @@ if ($user['account_status'] !== 'ACTIVE') {
         $user
     );
 
-    json_response(['success' => false, 'message' => 'Invalid email or password.'], 401);
+    json_response([
+        'success' => false,
+        'message' => 'Invalid email or password.'
+    ], 401);
 }
 
-// If a previous lockout has expired, clear its counter before processing this login.
+// Clear an expired lockout before processing this login.
 if (!empty($user['locked_until']) && strtotime($user['locked_until']) <= time()) {
     $resetExpired = $pdo->prepare(
         'UPDATE users
          SET failed_login_attempts = 0, locked_until = NULL
          WHERE user_id = ? AND locked_until IS NOT NULL AND locked_until <= NOW()'
     );
+
     $resetExpired->execute([(int)$user['user_id']]);
+
     $user['failed_login_attempts'] = 0;
     $user['locked_until'] = null;
 }
@@ -93,6 +132,38 @@ if (!empty($user['locked_until']) && strtotime($user['locked_until']) > time()) 
         $user
     );
 
+    // Alert HR after repeated attempts against an already locked account.
+    $blockedAttempts = $pdo->prepare("
+        SELECT COUNT(*)
+        FROM audit_logs
+        WHERE action = 'LOGIN_BLOCKED'
+          AND entity_type = 'USER'
+          AND entity_id = ?
+          AND ip_address = ?
+          AND created_at >= DATE_SUB(NOW(), INTERVAL 15 MINUTE)
+    ");
+
+    $blockedAttempts->execute([
+        (string)$user['user_id'],
+        substr((string)($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45)
+    ]);
+
+    $blockedCount = (int)$blockedAttempts->fetchColumn();
+
+    if ($blockedCount >= 3) {
+        create_security_alert(
+            $pdo,
+            'REPEATED_LOCKED_ACCOUNT_ACCESS',
+            'HIGH',
+            'Repeated login attempts against a locked account',
+            'At least ' . $blockedCount .
+                ' additional login attempts were made against this locked account from the same IP within 15 minutes.',
+            (int)$user['user_id'],
+            (string)$user['name'],
+            (string)$user['email']
+        );
+    }
+
     json_response([
         'success' => false,
         'message' => 'Too many failed login attempts. Please try again after the temporary lockout expires.'
@@ -100,7 +171,8 @@ if (!empty($user['locked_until']) && strtotime($user['locked_until']) > time()) 
 }
 
 if (!password_verify($password, $user['password_hash'])) {
-    // Increment the counter and apply a 15-minute lockout on the fifth consecutive failure.
+
+    // Increment the counter and apply a 15-minute lockout on the fifth failure.
     $failed = $pdo->prepare(
         'UPDATE users
          SET failed_login_attempts = failed_login_attempts + 1,
@@ -110,11 +182,18 @@ if (!password_verify($password, $user['password_hash'])) {
              END
          WHERE user_id = ?'
     );
-    $failed->execute([MAX_LOGIN_ATTEMPTS, (int)$user['user_id']]);
+
+    $failed->execute([
+        MAX_LOGIN_ATTEMPTS,
+        (int)$user['user_id']
+    ]);
 
     $countStmt = $pdo->prepare(
-        'SELECT failed_login_attempts, locked_until FROM users WHERE user_id = ?'
+        'SELECT failed_login_attempts, locked_until
+         FROM users
+         WHERE user_id = ?'
     );
+
     $countStmt->execute([(int)$user['user_id']]);
     $lockState = $countStmt->fetch() ?: [];
 
@@ -140,6 +219,19 @@ if (!password_verify($password, $user['password_hash'])) {
             $user
         );
 
+        create_security_alert(
+            $pdo,
+            'ACCOUNT_LOCKED_AFTER_FAILED_LOGINS',
+            'HIGH',
+            'Employee account temporarily locked',
+            'This account reached the maximum of ' . MAX_LOGIN_ATTEMPTS .
+                ' consecutive failed login attempts and was locked for ' .
+                LOGIN_LOCKOUT_MINUTES . ' minutes.',
+            (int)$user['user_id'],
+            (string)$user['name'],
+            (string)$user['email']
+        );
+
         json_response([
             'success' => false,
             'message' => 'Too many failed login attempts. Your account is temporarily locked for 15 minutes.'
@@ -149,19 +241,22 @@ if (!password_verify($password, $user['password_hash'])) {
     json_response([
         'success' => false,
         'message' => 'Invalid email or password. ' .
-            max(0, MAX_LOGIN_ATTEMPTS - $attempts) . ' attempt(s) remaining before temporary lockout.'
+            max(0, MAX_LOGIN_ATTEMPTS - $attempts) .
+            ' attempt(s) remaining before temporary lockout.'
     ], 401);
 }
 
-// Successful login: clear the consecutive failure counter and any expired lockout.
+// Successful login: clear the consecutive failure counter and lockout.
 $clearFailures = $pdo->prepare(
     'UPDATE users
      SET failed_login_attempts = 0, locked_until = NULL
      WHERE user_id = ?'
 );
+
 $clearFailures->execute([(int)$user['user_id']]);
 
 session_regenerate_id(true);
+
 $_SESSION['user_id'] = (int)$user['user_id'];
 $_SESSION['name'] = $user['name'];
 $_SESSION['email'] = $user['email'];
